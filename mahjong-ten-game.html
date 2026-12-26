@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>麻将凑十消消乐</title>
+  <style>
+    :root {
+      --felt: #0f5132;
+      --tile-edge: #d6c9a8;
+      --ink: #243025;
+      --red: #c62828;
+      --blue: #1565c0;
+      --green: #2e7d32;
+      --selected: #ffd166;
+      --good: #74e08a;
+      --bad: #ff8a80;
+      --panel: rgba(255, 255, 255, .94);
+      --shadow: 0 8px 20px rgba(0,0,0,.24);
+      --tile-h: clamp(30px, calc((100dvh - 96px) / 6), 62px);
+      --tile-w: calc(var(--tile-h) * 0.75);
+      --gap: calc(var(--tile-h) * 0.07);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      color: #fff;
+      background:
+        radial-gradient(circle at 20% 0%, rgba(255,255,255,.14), transparent 32%),
+        linear-gradient(135deg, #08371f, var(--felt) 55%, #072b19);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 2px 0 8px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(17px, 2.6vw, 28px);
+      letter-spacing: .03em;
+      text-shadow: 0 2px 8px rgba(0,0,0,.35);
+      white-space: nowrap;
+    }
+
+    .head-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .stats { display: flex; gap: 6px; }
+
+    .stat {
+      background: rgba(0,0,0,.26);
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 10px;
+      padding: 4px 10px;
+      min-width: 46px;
+      text-align: center;
+      backdrop-filter: blur(8px);
+    }
+    .stat b { display: block; font-size: 18px; line-height: 1.1; }
+    .stat span { display: block; margin-top: 1px; font-size: 11px; color: rgba(255,255,255,.72); }
+    .stat.score { border-color: #ffd166; }
+    .stat.score b { color: #ffd166; }
+
+    .toolbar { display: flex; gap: 6px; }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-weight: 700;
+      font-size: 14px;
+      color: #17301f;
+      background: linear-gradient(#fff7d6, #f3d98a);
+      box-shadow: 0 3px 0 #a87924, 0 6px 12px rgba(0,0,0,.18);
+      cursor: pointer;
+      transition: transform .08s ease, filter .15s ease;
+    }
+    button:hover { filter: brightness(1.05); }
+    button:active { transform: translateY(3px); box-shadow: 0 1px 0 #a87924; }
+    button.secondary {
+      color: #fff;
+      background: linear-gradient(#2f7d52, #1d5b3b);
+      box-shadow: 0 3px 0 #103b25, 0 6px 12px rgba(0,0,0,.18);
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+
+    .layout {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .cand-col {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: calc(var(--gap));
+      padding: calc(var(--tile-h) * 0.18);
+      background: var(--panel);
+      color: var(--ink);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .col-label { font-size: 12px; color: #5d584b; font-weight: 700; }
+
+    .cand-pile {
+      position: relative;
+      width: var(--tile-w);
+      height: var(--tile-h);
+      cursor: pointer;
+    }
+
+    .cand-pile .back-layer {
+      position: absolute;
+      inset: 0;
+      border-radius: 6px;
+      background: repeating-linear-gradient(45deg, #247a4d 0 5px, #1d6540 5px 10px);
+      border: 1px solid #12452c;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,.12), 0 3px 5px rgba(0,0,0,.28);
+    }
+    .cand-pile .back-layer.front {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255,255,255,.6);
+      font-weight: 900;
+      font-size: calc(var(--tile-h) * 0.32);
+    }
+    .cand-pile .back-layer.front::after { content: "麻"; }
+
+    .cand-pile .count {
+      position: absolute;
+      bottom: calc(var(--tile-h) * -0.12);
+      right: calc(var(--tile-w) * -0.18);
+      background: #c62828;
+      color: #fff;
+      border-radius: 999px;
+      font-size: 11px;
+      padding: 1px 6px;
+      font-weight: 700;
+      box-shadow: 0 2px 5px rgba(0,0,0,.3);
+    }
+    .cand-pile.empty { cursor: not-allowed; }
+    .cand-pile.empty .back-layer { opacity: .25; }
+
+    .hand-slot {
+      width: var(--tile-w);
+      height: var(--tile-h);
+      border: 2px dashed #c9b98f;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fbf6ea;
+    }
+    .hand-slot.empty::after { content: "空"; color: #c9b98f; font-weight: 700; font-size: calc(var(--tile-h) * 0.3); }
+    .hand-slot .tile { width: 100%; height: 100%; }
+    .hand-slot.good { outline: 4px solid var(--good); }
+
+    .board-area { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+
+    .board-scroll { overflow-x: auto; max-width: 100%; padding-bottom: 4px; }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(14, var(--tile-w));
+      grid-auto-rows: var(--tile-h);
+      gap: var(--gap);
+      padding: calc(var(--tile-h) * 0.14);
+      border-radius: 14px;
+      background:
+        linear-gradient(rgba(255,255,255,.08), rgba(0,0,0,.12)),
+        repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0 2px, transparent 2px 12px),
+        #176b43;
+      border: 2px solid rgba(255,255,255,.22);
+    }
+
+    .tile {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 6px;
+      border: 1px solid var(--tile-edge);
+      background: linear-gradient(180deg, #fffdf2 0%, #f4ecd6 58%, #ded1b2 100%);
+      box-shadow:
+        inset 0 2px 0 rgba(255,255,255,.9),
+        inset 0 -3px 0 rgba(126,105,65,.18),
+        0 3px 5px rgba(0,0,0,.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      transition: transform .1s ease, box-shadow .1s ease;
+      padding: 3px;
+    }
+
+    .tile:hover { transform: translateY(-2px); }
+
+    .tile.selected {
+      outline: 3px solid var(--selected);
+      outline-offset: 1px;
+      transform: translateY(-3px);
+      box-shadow: 0 0 0 4px rgba(255,209,102,.25), 0 8px 12px rgba(0,0,0,.3);
+    }
+
+    .tile.back {
+      cursor: not-allowed;
+      background: repeating-linear-gradient(45deg, #247a4d 0 5px, #1d6540 5px 10px);
+      border-color: #12452c;
+    }
+    .tile.back::after {
+      content: "麻";
+      color: rgba(255,255,255,.55);
+      font-weight: 900;
+      font-size: calc(var(--tile-h) * 0.28);
+    }
+
+    .tile.hint { animation: pulse 0.85s ease-in-out infinite; outline: 3px solid #69f0ae; outline-offset: 1px; }
+    .tile.bad { animation: shake .28s ease; outline: 3px solid var(--bad); }
+
+    .slot {
+      width: 100%;
+      height: 100%;
+      border-radius: 6px;
+      border: 2px dashed rgba(255,255,255,.35);
+      background: rgba(0,0,0,.14);
+      cursor: pointer;
+      transition: background .12s ease, border-color .12s ease;
+    }
+    .slot:hover { background: rgba(255,209,102,.25); border-color: var(--selected); }
+    .slot.placeable { background: rgba(116,224,138,.2); border-color: var(--good); }
+
+    @keyframes pulse {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-3px); }
+    }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+
+    .tile .face {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      font-weight: 900;
+      width: 100%;
+      height: 100%;
+      color: #1f2937;
+      gap: calc(var(--tile-h) * 0.05);
+    }
+
+    .tile.wan .wan-num {
+      font-size: calc(var(--tile-h) * 0.34);
+      font-weight: 900;
+      color: var(--red);
+    }
+    .tile.wan .wan-char {
+      font-size: calc(var(--tile-h) * 0.24);
+      font-weight: 900;
+      color: var(--red);
+    }
+
+    .tong-dots {
+      display: grid;
+      grid-template-columns: repeat(3, calc(var(--tile-h) * 0.13));
+      grid-template-rows: repeat(5, calc(var(--tile-h) * 0.13));
+      gap: calc(var(--tile-h) * 0.04);
+      justify-content: center;
+      align-content: center;
+    }
+    .tong-dots i {
+      width: calc(var(--tile-h) * 0.13);
+      height: calc(var(--tile-h) * 0.13);
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #5aa7ec, #1565c0 70%);
+      box-shadow: inset -1px -1px 2px rgba(0,0,0,.35);
+    }
+    .tong-one {
+      width: calc(var(--tile-h) * 0.42);
+      height: calc(var(--tile-h) * 0.42);
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #5aa7ec, #1565c0 70%);
+      box-shadow: inset -1px -1px 3px rgba(0,0,0,.35), 0 0 0 3px rgba(21,101,192,.18);
+    }
+
+    .tiao-rows {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: calc(var(--tile-h) * 0.05);
+      height: 66%;
+      align-items: center;
+    }
+    .tiao-row { display: flex; justify-content: center; gap: calc(var(--tile-w) * 0.09); flex: 1; min-height: 0; }
+    .tiao-row i {
+      width: calc(var(--tile-w) * 0.1);
+      height: 100%;
+      background: linear-gradient(180deg, #43a047, #1b5e20);
+      border-radius: 2px;
+    }
+    .tiao-bird { font-size: calc(var(--tile-h) * 0.52); line-height: 1; }
+    .tiao-x { position: relative; width: calc(var(--tile-w) * 0.6); height: calc(var(--tile-h) * 0.62); }
+    .tiao-x i {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: calc(var(--tile-w) * 0.1);
+      height: 100%;
+      background: linear-gradient(180deg, #43a047, #1b5e20);
+      border-radius: 2px;
+    }
+    .tiao-x i:nth-child(1) { transform: translate(-50%, -50%) rotate(45deg); }
+    .tiao-x i:nth-child(2) { transform: translate(-50%, -50%) rotate(-45deg); }
+
+    .tile.honor .honor-num { font-size: calc(var(--tile-h) * 0.42); font-weight: 900; }
+    .tile.honor .honor-num.dong, .tile.honor .honor-num.zhong { color: var(--red); }
+    .tile.honor .honor-num.nan, .tile.honor .honor-num.fa { color: var(--green); }
+    .tile.honor .honor-num.xi, .tile.honor .honor-num.bai { color: var(--blue); }
+    .tile.honor .honor-num.bei { color: #243025; }
+
+    .win-mask {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      padding: 20px;
+    }
+    .win-mask.show { display: flex; }
+
+    .win-card {
+      width: min(400px, 100%);
+      background: #fff8df;
+      color: #263326;
+      border-radius: 22px;
+      padding: 26px;
+      text-align: center;
+      box-shadow: 0 24px 70px rgba(0,0,0,.45);
+    }
+    .win-card h2 { margin-top: 0; font-size: 28px; }
+
+    .win-actions { display: flex; gap: 10px; justify-content: center; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>麻将凑十消消乐</h1>
+      <div class="head-right">
+        <div class="stats">
+          <div class="stat"><b id="remainCount">0</b><span>剩余</span></div>
+          <div class="stat score"><b id="pairCount">0</b><span>已消</span></div>
+          <div class="stat"><b id="candCount">0</b><span>候选</span></div>
+        </div>
+        <div class="toolbar">
+          <button id="undoBtn">撤回</button>
+          <button id="newGameBtn" class="secondary">重开</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="cand-col">
+        <span class="col-label">候选</span>
+        <div class="cand-pile" id="cand0"></div>
+        <div class="cand-pile" id="cand1"></div>
+        <span class="col-label">手持</span>
+        <div class="hand-slot empty" id="handSlot"></div>
+      </aside>
+
+      <section class="board-area">
+        <div class="board-scroll">
+          <div class="board" id="board"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="winMask" class="win-mask">
+    <div class="win-card">
+      <h2 id="winTitle">通关！</h2>
+      <p id="winText">所有牌都已消除。</p>
+      <div class="win-actions">
+        <button id="winUndoBtn" class="secondary">撤回一步</button>
+        <button id="winRestartBtn">再来一局</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUITS = [
+      { key: 'wan', name: '万' },
+      { key: 'tiao', name: '条' },
+      { key: 'tong', name: '筒' }
+    ];
+
+    const HONORS = [
+      { key: 'dong', name: '东' },
+      { key: 'nan', name: '南' },
+      { key: 'xi', name: '西' },
+      { key: 'bei', name: '北' },
+      { key: 'zhong', name: '中' },
+      { key: 'fa', name: '发' },
+      { key: 'bai', name: '白' }
+    ];
+
+    const CN_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+    const DOT_LAYOUTS = {
+      2: [[1, 1], [3, 1]],
+      3: [[0, 0], [2, 1], [4, 2]],
+      4: [[0, 0], [0, 2], [4, 0], [4, 2]],
+      5: [[0, 0], [0, 2], [2, 1], [4, 0], [4, 2]],
+      6: [[0, 0], [0, 2], [2, 0], [2, 2], [4, 0], [4, 2]],
+      7: [[0, 1], [2, 0], [2, 2], [3, 0], [3, 2], [4, 0], [4, 2]],
+      8: [[0, 0], [0, 2], [1, 0], [1, 2], [3, 0], [3, 2], [4, 0], [4, 2]],
+      9: [[0, 0], [0, 1], [0, 2], [2, 0], [2, 1], [2, 2], [4, 0], [4, 1], [4, 2]]
+    };
+
+    const STICK_LAYOUTS = {
+      2: [1, 1],
+      3: [1, 2],
+      4: [2, 2],
+      5: [2, 1, 2],
+      6: [3, 3],
+      7: [1, 3, 3],
+      9: [3, 3, 3]
+    };
+
+    const state = {
+      cols: 14,
+      rows: 6,
+      candLen: 14,
+      board: [],
+      cand: [[], []],
+      hand: null,
+      selected: null,
+      pairs: 0,
+      moves: 0,
+      history: [],
+      locked: false
+    };
+
+    const boardEl = document.getElementById('board');
+    const candEls = [document.getElementById('cand0'), document.getElementById('cand1')];
+    const handSlotEl = document.getElementById('handSlot');
+    const remainCountEl = document.getElementById('remainCount');
+    const pairCountEl = document.getElementById('pairCount');
+    const candCountEl = document.getElementById('candCount');
+    const winMaskEl = document.getElementById('winMask');
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function makeTile(suit, number, honor = false) {
+      return {
+        id: `${suit}-${number}-${Math.random().toString(36).slice(2, 9)}`,
+        suit,
+        number,
+        honor,
+        flipped: false
+      };
+    }
+
+    function buildDeck() {
+      const deck = [];
+      for (const suit of SUITS) {
+        for (let n = 1; n <= 9; n++) {
+          for (let k = 0; k < 4; k++) deck.push(makeTile(suit.key, n));
+        }
+      }
+      for (const h of HONORS) {
+        for (let k = 0; k < 4; k++) deck.push(makeTile(h.key, h.name, true));
+      }
+      return shuffle(deck);
+    }
+
+    function newGame() {
+      state.board = new Array(state.cols * state.rows).fill(null);
+      state.cand = [[], []];
+      state.hand = null;
+      state.selected = null;
+      state.pairs = 0;
+      state.moves = 0;
+      state.history = [];
+      state.locked = false;
+      winMaskEl.classList.remove('show');
+
+      const deck = buildDeck();
+      const boardCount = state.cols * state.rows;
+      const candTotal = 2 * state.candLen;
+      const used = deck.slice(0, boardCount + candTotal);
+
+      for (let i = 0; i < boardCount; i++) state.board[i] = used[i];
+      for (let i = 0; i < state.cols; i++) state.board[i].flipped = true;
+      for (let c = 0; c < 2; c++) {
+        for (let k = 0; k < state.candLen; k++) state.cand[c].push(used[boardCount + c * state.candLen + k]);
+      }
+
+      console.info('重新发牌完成', { boardCount, candTotal });
+      render();
+    }
+
+    function isFree(index) {
+      const tile = state.board[index];
+      return !!(tile && tile.flipped);
+    }
+
+    function flipBelow(index) {
+      const below = index + state.cols;
+      if (below < state.board.length && state.board[below] && !state.board[below].flipped) {
+        state.board[below].flipped = true;
+        return below;
+      }
+      return null;
+    }
+
+    function canPlace(index) {
+      if (state.board[index]) return false;
+      const row = Math.floor(index / state.cols);
+      if (row === state.rows - 1) return true;
+      return !!state.board[index + state.cols];
+    }
+
+    function canPair(a, b) {
+      if (!a || !b || a.id === b.id) return false;
+      if (a.honor || b.honor) {
+        return a.honor && b.honor && a.suit === b.suit;
+      }
+      if (a.suit !== b.suit) return false;
+      return Number(a.number) + Number(b.number) === 10;
+    }
+
+    function freeBoardTiles() {
+      const list = [];
+      state.board.forEach((t, i) => {
+        if (t && isFree(i)) list.push({ tile: t, index: i });
+      });
+      return list;
+    }
+
+    function findAnyPair() {
+      const free = freeBoardTiles();
+      if (state.hand) {
+        for (const f of free) {
+          if (canPair(state.hand, f.tile)) return { hand: true, boardIndex: f.index };
+        }
+      }
+      for (let i = 0; i < free.length; i++) {
+        for (let j = i + 1; j < free.length; j++) {
+          if (canPair(free[i].tile, free[j].tile)) {
+            return { boardIndex: free[i].index, boardIndex2: free[j].index };
+          }
+        }
+      }
+      return null;
+    }
+
+    function onBoardClick(index) {
+      if (state.locked) return;
+      const tile = state.board[index];
+
+      if (tile) {
+        if (!isFree(index)) {
+          flashTile(index, 'bad');
+          return;
+        }
+
+        if (state.hand) {
+          if (canPair(state.hand, tile)) {
+            removeWithHand(index);
+          } else {
+            flashTile(index, 'bad');
+            addLog(`凑不上：${label(state.hand)} 与 ${label(tile)}。可点空位放置，或点其他明牌。`, 'bad');
+          }
+          return;
+        }
+
+        if (state.selected === null) {
+          state.selected = index;
+        } else if (state.selected === index) {
+          state.selected = null;
+        } else {
+          const a = state.board[state.selected];
+          if (canPair(a, tile)) {
+            removePairBoard(state.selected, index);
+          } else {
+            addLog(`不能配对：${label(a)} 与 ${label(tile)}。`, 'bad');
+            state.selected = null;
+          }
+        }
+        render();
+      } else {
+        if (state.hand) {
+          if (canPlace(index)) {
+            placeHand(index);
+          } else {
+            addLog('这里不能放（下方没有牌支撑）。', 'bad');
+          }
+        }
+      }
+    }
+
+    function onCandClick(col) {
+      if (state.locked) return;
+      if (state.hand) {
+        addLog('手上已有一张候选牌，请先处理它。', 'bad');
+        return;
+      }
+      if (!state.cand[col].length) {
+        addLog('这一列候选牌已经取完。', 'bad');
+        return;
+      }
+      const tile = state.cand[col].pop();
+      tile.flipped = true;
+      state.hand = tile;
+      state.moves++;
+      state.history.push({ type: 'draw', col });
+      addLog(`取出一张候选牌：${label(tile)}。`, 'good');
+      render();
+    }
+
+    function removeWithHand(index) {
+      state.locked = true;
+      const handTile = state.hand;
+      const boardTile = state.board[index];
+      const flippedBelow = flipBelow(index);
+      state.history.push({ type: 'pairHand', index, boardTile, handTile, flippedBelow });
+      state.board[index] = null;
+      state.hand = null;
+      state.pairs++;
+      state.moves++;
+      addLog(`消除：${label(handTile)} + ${label(boardTile)}。`, 'good');
+      render();
+      setTimeout(() => { state.locked = false; checkEnd(); }, 150);
+    }
+
+    function removePairBoard(aIndex, bIndex) {
+      state.locked = true;
+      const aTile = state.board[aIndex];
+      const bTile = state.board[bIndex];
+      const fa = flipBelow(aIndex);
+      const fb = flipBelow(bIndex);
+      state.history.push({ type: 'pairBoard', aIndex, aTile, bIndex, bTile, fa, fb });
+      state.board[aIndex] = null;
+      state.board[bIndex] = null;
+      state.selected = null;
+      state.pairs++;
+      state.moves++;
+      addLog(`消除：${label(aTile)} + ${label(bTile)}。`, 'good');
+      render();
+      setTimeout(() => { state.locked = false; checkEnd(); }, 150);
+    }
+
+    function placeHand(index) {
+      const tile = state.hand;
+      const row = Math.floor(index / state.cols) + 1;
+      const col = (index % state.cols) + 1;
+      state.history.push({ type: 'place', index, tile });
+      state.board[index] = tile;
+      state.hand = null;
+      state.moves++;
+      addLog(`把 ${label(tile)} 放到第 ${row} 排、第 ${col} 列。`, 'good');
+      render();
+      checkEnd();
+    }
+
+    function undo() {
+      const last = state.history.pop();
+      if (!last) return;
+      if (last.type === 'pairHand') {
+        state.board[last.index] = last.boardTile;
+        state.hand = last.handTile;
+        if (last.flippedBelow != null) state.board[last.flippedBelow].flipped = false;
+        state.pairs = Math.max(0, state.pairs - 1);
+      } else if (last.type === 'pairBoard') {
+        state.board[last.aIndex] = last.aTile;
+        state.board[last.bIndex] = last.bTile;
+        if (last.fa != null) state.board[last.fa].flipped = false;
+        if (last.fb != null) state.board[last.fb].flipped = false;
+        state.pairs = Math.max(0, state.pairs - 1);
+      } else if (last.type === 'draw') {
+        if (state.hand) {
+          state.hand.flipped = false;
+          state.cand[last.col].push(state.hand);
+        }
+        state.hand = null;
+      } else if (last.type === 'place') {
+        state.board[last.index] = null;
+        state.hand = last.tile;
+        state.hand.flipped = true;
+      }
+      state.selected = null;
+      render();
+      addLog('已撤回上一步。', 'good');
+    }
+
+    function hint() {
+      const p = findAnyPair();
+      if (p) {
+        if (p.hand) {
+          handSlotEl.classList.add('good');
+          setTimeout(() => handSlotEl.classList.remove('good'), 900);
+          flashTile(p.boardIndex, 'hint');
+          addLog('提示：手持牌可以和场上高亮牌配对。');
+        } else {
+          flashTile(p.boardIndex, 'hint');
+          flashTile(p.boardIndex2, 'hint');
+          addLog('提示：高亮的两张牌可以消除。');
+        }
+        return;
+      }
+      if (state.cand[0].length || state.cand[1].length) {
+        addLog('场上无配对，可从候选牌取一张。', 'bad');
+      } else if (state.hand) {
+        addLog('手持牌凑不上，可点主阵空位放置。', 'bad');
+      } else {
+        addLog('死局，可撤回或重新发牌。', 'bad');
+      }
+    }
+
+    function checkEnd() {
+      const boardRemain = state.board.filter(Boolean).length;
+      const candRemain = state.cand[0].length + state.cand[1].length;
+      const handRemain = state.hand ? 1 : 0;
+      const totalRemain = boardRemain + candRemain + handRemain;
+
+      const titleEl = document.getElementById('winTitle');
+      const textEl = document.getElementById('winText');
+      const undoBtn = document.getElementById('winUndoBtn');
+
+      if (totalRemain === 0) {
+        titleEl.textContent = '通关！';
+        textEl.textContent = `共消除 ${state.pairs} 对，操作 ${state.moves} 次。`;
+        undoBtn.style.display = 'none';
+        winMaskEl.classList.add('show');
+        addLog('全部牌已清空，通关！', 'good');
+        return;
+      }
+
+      if (!findAnyPair() && candRemain === 0 && !state.hand) {
+        titleEl.textContent = '本局结束';
+        textEl.textContent = `剩余 ${totalRemain} 张未能消除（已消 ${state.pairs} 对）。`;
+        undoBtn.style.display = '';
+        winMaskEl.classList.add('show');
+        addLog(`死局：剩余 ${totalRemain} 张。`, 'bad');
+      }
+    }
+
+    function render() {
+      renderBoard();
+      renderCand();
+      renderHand();
+      updateStats();
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+
+      state.board.forEach((tile, index) => {
+        if (!tile) {
+          const slot = document.createElement('div');
+          slot.className = 'slot';
+          if (state.hand && canPlace(index)) slot.classList.add('placeable');
+          slot.addEventListener('click', () => onBoardClick(index));
+          boardEl.appendChild(slot);
+          return;
+        }
+
+        const el = document.createElement('button');
+        el.className = `tile ${tile.suit} ${tile.honor ? 'honor' : ''}`;
+        const free = isFree(index);
+        if (!free) el.classList.add('back');
+        if (state.selected === index) el.classList.add('selected');
+
+        el.innerHTML = free ? tileFace(tile) : '';
+        el.addEventListener('click', () => onBoardClick(index));
+        boardEl.appendChild(el);
+      });
+    }
+
+    function renderCand() {
+      candEls.forEach((el, col) => {
+        el.innerHTML = '';
+        const n = state.cand[col].length;
+        if (n === 0) {
+          el.classList.add('empty');
+          const layer = document.createElement('span');
+          layer.className = 'back-layer front';
+          el.appendChild(layer);
+          const count = document.createElement('span');
+          count.className = 'count';
+          count.textContent = '0';
+          el.appendChild(count);
+          return;
+        }
+        el.classList.remove('empty');
+        const layers = Math.min(3, n);
+        for (let i = layers; i >= 1; i--) {
+          const layer = document.createElement('span');
+          layer.className = 'back-layer';
+          if (i === 1) layer.classList.add('front');
+          layer.style.transform = `translate(${-i * 2}px, ${-i * 2}px)`;
+          el.appendChild(layer);
+        }
+        const count = document.createElement('span');
+        count.className = 'count';
+        count.textContent = n;
+        el.appendChild(count);
+        el.onclick = () => onCandClick(col);
+      });
+    }
+
+    function renderHand() {
+      handSlotEl.innerHTML = '';
+      if (state.hand) {
+        handSlotEl.classList.remove('empty');
+        const el = document.createElement('div');
+        el.className = `tile ${state.hand.suit} ${state.hand.honor ? 'honor' : ''}`;
+        el.innerHTML = tileFace(state.hand);
+        handSlotEl.appendChild(el);
+      } else {
+        handSlotEl.classList.add('empty');
+      }
+    }
+
+    function tileFace(tile) {
+      if (tile.honor) {
+        return `<span class="face"><span class="honor-num ${tile.suit}">${tile.number}</span></span>`;
+      }
+
+      if (tile.suit === 'wan') {
+        return `
+          <span class="face">
+            <span class="wan-num">${CN_NUM[tile.number]}</span>
+            <span class="wan-char">萬</span>
+          </span>
+        `;
+      }
+
+      if (tile.suit === 'tong') {
+        if (tile.number === 1) {
+          return `<span class="face"><span class="tong-one"></span></span>`;
+        }
+        const dots = DOT_LAYOUTS[tile.number]
+          .map(([r, c]) => `<i style="grid-row:${r + 1};grid-column:${c + 1}"></i>`)
+          .join('');
+        return `<span class="face"><span class="tong-dots">${dots}</span></span>`;
+      }
+
+      if (tile.suit === 'tiao') {
+        if (tile.number === 1) {
+          return `<span class="face"><span class="tiao-bird">🐦</span></span>`;
+        }
+        if (tile.number === 8) {
+          return `<span class="face"><span class="tiao-x"><i></i><i></i></span></span>`;
+        }
+        const rows = STICK_LAYOUTS[tile.number]
+          .map(n => `<span class="tiao-row">${Array.from({ length: n }, () => '<i></i>').join('')}</span>`)
+          .join('');
+        return `<span class="face"><span class="tiao-rows">${rows}</span></span>`;
+      }
+
+      return '';
+    }
+
+    function label(tile) {
+      if (tile.honor) return tile.number;
+      const suitName = SUITS.find(s => s.key === tile.suit)?.name || '';
+      return `${CN_NUM[tile.number]}${suitName}`;
+    }
+
+    function updateStats() {
+      const boardRemain = state.board.filter(Boolean).length;
+      remainCountEl.textContent = boardRemain + (state.hand ? 1 : 0);
+      pairCountEl.textContent = state.pairs;
+      candCountEl.textContent = state.cand[0].length + state.cand[1].length;
+    }
+
+    function flashTile(index, cls) {
+      const el = boardEl.children[index];
+      if (!el) return;
+      el.classList.add(cls);
+      setTimeout(() => el.classList.remove(cls), 900);
+    }
+
+    function addLog(text, type = '') {
+      console.info(`[${type || 'info'}]`, text);
+    }
+
+    function bindButton(id, handler) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('click', (event) => {
+        event.preventDefault();
+        try {
+          handler(event);
+        } catch (error) {
+          console.error(`${id} 执行失败：`, error);
+        }
+      });
+    }
+
+    bindButton('newGameBtn', newGame);
+    bindButton('winRestartBtn', newGame);
+    bindButton('undoBtn', undo);
+    bindButton('winUndoBtn', () => {
+      undo();
+      winMaskEl.classList.remove('show');
+    });
+
+    try {
+      newGame();
+      console.info(`麻将牌渲染完成：${boardEl.querySelectorAll('.tile').length} 张`);
+    } catch (error) {
+      console.error(error);
+      boardEl.innerHTML = `<div style="grid-column:1/-1;color:#fff;padding:24px;">渲染失败：${String(error.message || error)}</div>`;
+    }
+  </script>
+</body>
+</html>

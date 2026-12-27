@@ -292,7 +292,7 @@
       color: var(--red);
     }
     .tile.wan .wan-char {
-      font-size: calc(var(--tile-h) * 0.24);
+      font-size: calc(var(--tile-h) * 0.34);
       font-weight: 900;
       color: var(--red);
     }
@@ -312,6 +312,9 @@
       background: radial-gradient(circle at 35% 30%, #5aa7ec, #1565c0 70%);
       box-shadow: inset -1px -1px 2px rgba(0,0,0,.35);
     }
+    /* 七筒：上排三点斜排（中间一点下移半格）；八筒：四行均匀排列 */
+    .tong-dots.n7 i:nth-child(2) { transform: translateY(calc(var(--tile-h) * 0.085)); }
+    .tong-dots.n8 { grid-template-rows: repeat(4, calc(var(--tile-h) * 0.13)); }
     .tong-one {
       width: calc(var(--tile-h) * 0.42);
       height: calc(var(--tile-h) * 0.42);
@@ -326,34 +329,32 @@
       justify-content: center;
       gap: calc(var(--tile-h) * 0.05);
       height: 66%;
-      align-items: center;
+      width: calc(var(--tile-w) * 0.64);
+      align-items: stretch;
     }
-    .tiao-row { display: flex; justify-content: center; gap: calc(var(--tile-w) * 0.09); flex: 1; min-height: 0; }
+    .tiao-row { display: flex; justify-content: space-between; flex: 1; min-height: 0; }
+    .tiao-row i:only-child { margin: 0 auto; }
     .tiao-row i {
       width: calc(var(--tile-w) * 0.1);
       height: 100%;
       background: linear-gradient(180deg, #43a047, #1b5e20);
       border-radius: 2px;
     }
-    .tiao-bird { font-size: calc(var(--tile-h) * 0.52); line-height: 1; }
-    .tiao-x { position: relative; width: calc(var(--tile-w) * 0.6); height: calc(var(--tile-h) * 0.62); }
-    .tiao-x i {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: calc(var(--tile-w) * 0.1);
-      height: 100%;
-      background: linear-gradient(180deg, #43a047, #1b5e20);
-      border-radius: 2px;
-    }
-    .tiao-x i:nth-child(1) { transform: translate(-50%, -50%) rotate(45deg); }
-    .tiao-x i:nth-child(2) { transform: translate(-50%, -50%) rotate(-45deg); }
+    .tiao-row i.lean-l { transform: rotate(-20deg); }
+    .tiao-row i.lean-r { transform: rotate(20deg); }
+    .tiao-bird { width: calc(var(--tile-w) * 0.6); height: calc(var(--tile-h) * 0.62); display: block; }
 
     .tile.honor .honor-num { font-size: calc(var(--tile-h) * 0.42); font-weight: 900; }
-    .tile.honor .honor-num.dong, .tile.honor .honor-num.zhong { color: var(--red); }
-    .tile.honor .honor-num.nan, .tile.honor .honor-num.fa { color: var(--green); }
-    .tile.honor .honor-num.xi, .tile.honor .honor-num.bai { color: var(--blue); }
-    .tile.honor .honor-num.bei { color: #243025; }
+    .tile.honor .honor-num.dong, .tile.honor .honor-num.nan,
+    .tile.honor .honor-num.xi, .tile.honor .honor-num.bei { color: #000; }
+    .tile.honor .honor-num.zhong { color: var(--red); }
+    .tile.honor .honor-num.fa { color: var(--green); }
+    .bai-frame {
+      width: calc(var(--tile-w) * 0.56);
+      height: calc(var(--tile-h) * 0.62);
+      border: calc(var(--tile-h) * 0.05) solid var(--blue);
+      border-radius: calc(var(--tile-h) * 0.06);
+    }
 
     .win-mask {
       position: fixed;
@@ -434,16 +435,31 @@
     ];
 
     const HONORS = [
-      { key: 'dong', name: '东' },
+      { key: 'dong', name: '東' },
       { key: 'nan', name: '南' },
       { key: 'xi', name: '西' },
       { key: 'bei', name: '北' },
       { key: 'zhong', name: '中' },
-      { key: 'fa', name: '发' },
+      { key: 'fa', name: '發' },
       { key: 'bai', name: '白' }
     ];
 
     const CN_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+    // 一条：传统为一只鸟（雀），用内联 SVG 绘制，避免 emoji 跨平台显示不一致
+    const BIRD_SVG = `
+      <svg class="tiao-bird" viewBox="0 0 48 60" aria-hidden="true">
+        <ellipse cx="24" cy="36" rx="12" ry="15" fill="#2e7d32"/>
+        <ellipse cx="24" cy="34" rx="7" ry="10" fill="#66bb6a"/>
+        <circle cx="24" cy="15" r="8" fill="#c62828"/>
+        <path d="M24 7 L26 2 L28 7 Z" fill="#c62828"/>
+        <circle cx="21" cy="14" r="1.6" fill="#fff"/>
+        <path d="M31 15 L39 13 L31 18 Z" fill="#f9a825"/>
+        <path d="M12 30 Q2 40 10 48 Q16 40 18 38 Z" fill="#1b5e20"/>
+        <path d="M36 30 Q46 40 38 48 Q32 40 30 38 Z" fill="#1b5e20"/>
+        <path d="M24 50 L20 58 L24 54 L28 58 Z" fill="#1b5e20"/>
+      </svg>
+    `;
 
     const DOT_LAYOUTS = {
       2: [[1, 1], [3, 1]],
@@ -451,8 +467,8 @@
       4: [[0, 0], [0, 2], [4, 0], [4, 2]],
       5: [[0, 0], [0, 2], [2, 1], [4, 0], [4, 2]],
       6: [[0, 0], [0, 2], [2, 0], [2, 2], [4, 0], [4, 2]],
-      7: [[0, 1], [2, 0], [2, 2], [3, 0], [3, 2], [4, 0], [4, 2]],
-      8: [[0, 0], [0, 2], [1, 0], [1, 2], [3, 0], [3, 2], [4, 0], [4, 2]],
+      7: [[0, 0], [0, 1], [1, 2], [3, 0], [3, 2], [4, 0], [4, 2]],
+      8: [[0, 0], [0, 2], [1, 0], [1, 2], [2, 0], [2, 2], [3, 0], [3, 2]],
       9: [[0, 0], [0, 1], [0, 2], [2, 0], [2, 1], [2, 2], [4, 0], [4, 1], [4, 2]]
     };
 
@@ -463,6 +479,7 @@
       5: [2, 1, 2],
       6: [3, 3],
       7: [1, 3, 3],
+      8: [4, 4],
       9: [3, 3, 3]
     };
 
@@ -487,6 +504,37 @@
     const pairCountEl = document.getElementById('pairCount');
     const candCountEl = document.getElementById('candCount');
     const winMaskEl = document.getElementById('winMask');
+
+    // 简单的音效：用 Web Audio 合成，无需任何音频文件
+    const sound = (() => {
+      let ctx;
+      const ac = () => (ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)()));
+      function tone(freq, dur, type = 'sine', gain = 0.2, delay = 0) {
+        const c = ac();
+        if (c.state === 'suspended') c.resume();
+        const t0 = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(0, t0);
+        g.gain.linearRampToValueAtTime(gain, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(g).connect(c.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+      }
+      return {
+        select: () => tone(520, 0.08, 'triangle', 0.15),
+        draw:   () => tone(300, 0.1, 'sine', 0.18),
+        place:  () => tone(360, 0.12, 'sine', 0.18),
+        match:  () => { tone(660, 0.1, 'triangle', 0.2); tone(880, 0.14, 'triangle', 0.2, 0.08); },
+        bad:    () => tone(160, 0.18, 'sawtooth', 0.14),
+        undo:   () => tone(280, 0.12, 'sine', 0.15),
+        win:    () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.22, i * 0.12)),
+        lose:   () => [392, 330, 262].forEach((f, i) => tone(f, 0.25, 'sawtooth', 0.16, i * 0.14))
+      };
+    })();
 
     function shuffle(arr) {
       const a = [...arr];
@@ -607,6 +655,7 @@
 
       if (tile) {
         if (!isFree(index)) {
+          sound.bad();
           flashTile(index, 'bad');
           return;
         }
@@ -615,6 +664,7 @@
           if (canPair(state.hand, tile)) {
             removeWithHand(index);
           } else {
+            sound.bad();
             flashTile(index, 'bad');
             addLog(`凑不上：${label(state.hand)} 与 ${label(tile)}。可点空位放置，或点其他明牌。`, 'bad');
           }
@@ -623,6 +673,7 @@
 
         if (state.selected === null) {
           state.selected = index;
+          sound.select();
         } else if (state.selected === index) {
           state.selected = null;
         } else {
@@ -630,6 +681,7 @@
           if (canPair(a, tile)) {
             removePairBoard(state.selected, index);
           } else {
+            sound.bad();
             addLog(`不能配对：${label(a)} 与 ${label(tile)}。`, 'bad');
             state.selected = null;
           }
@@ -640,6 +692,7 @@
           if (canPlace(index)) {
             placeHand(index);
           } else {
+            sound.bad();
             addLog('这里不能放（下方没有牌支撑）。', 'bad');
           }
         }
@@ -653,6 +706,7 @@
         return;
       }
       if (!state.cand[col].length) {
+        sound.bad();
         addLog('这一列候选牌已经取完。', 'bad');
         return;
       }
@@ -661,6 +715,7 @@
       state.hand = tile;
       state.moves++;
       state.history.push({ type: 'draw', col });
+      sound.draw();
       addLog(`取出一张候选牌：${label(tile)}。`, 'good');
       render();
     }
@@ -675,6 +730,7 @@
       state.hand = null;
       state.pairs++;
       state.moves++;
+      sound.match();
       addLog(`消除：${label(handTile)} + ${label(boardTile)}。`, 'good');
       render();
       setTimeout(() => { state.locked = false; checkEnd(); }, 150);
@@ -692,6 +748,7 @@
       state.selected = null;
       state.pairs++;
       state.moves++;
+      sound.match();
       addLog(`消除：${label(aTile)} + ${label(bTile)}。`, 'good');
       render();
       setTimeout(() => { state.locked = false; checkEnd(); }, 150);
@@ -705,6 +762,7 @@
       state.board[index] = tile;
       state.hand = null;
       state.moves++;
+      sound.place();
       addLog(`把 ${label(tile)} 放到第 ${row} 排、第 ${col} 列。`, 'good');
       render();
       checkEnd();
@@ -737,6 +795,7 @@
       }
       state.selected = null;
       render();
+      sound.undo();
       addLog('已撤回上一步。', 'good');
     }
 
@@ -779,6 +838,7 @@
         textEl.textContent = `共消除 ${state.pairs} 对，操作 ${state.moves} 次。`;
         undoBtn.style.display = 'none';
         winMaskEl.classList.add('show');
+        sound.win();
         addLog('全部牌已清空，通关！', 'good');
         return;
       }
@@ -788,6 +848,7 @@
         textEl.textContent = `剩余 ${totalRemain} 张未能消除（已消 ${state.pairs} 对）。`;
         undoBtn.style.display = '';
         winMaskEl.classList.add('show');
+        sound.lose();
         addLog(`死局：剩余 ${totalRemain} 张。`, 'bad');
       }
     }
@@ -871,6 +932,9 @@
 
     function tileFace(tile) {
       if (tile.honor) {
+        if (tile.suit === 'bai') {
+          return `<span class="face"><span class="bai-frame"></span></span>`;
+        }
         return `<span class="face"><span class="honor-num ${tile.suit}">${tile.number}</span></span>`;
       }
 
@@ -890,15 +954,25 @@
         const dots = DOT_LAYOUTS[tile.number]
           .map(([r, c]) => `<i style="grid-row:${r + 1};grid-column:${c + 1}"></i>`)
           .join('');
-        return `<span class="face"><span class="tong-dots">${dots}</span></span>`;
+        return `<span class="face"><span class="tong-dots n${tile.number}">${dots}</span></span>`;
       }
 
       if (tile.suit === 'tiao') {
         if (tile.number === 1) {
-          return `<span class="face"><span class="tiao-bird">🐦</span></span>`;
+          return `<span class="face">${BIRD_SVG}</span>`;
         }
         if (tile.number === 8) {
-          return `<span class="face"><span class="tiao-x"><i></i><i></i></span></span>`;
+          // 八条：上排 |\/|，下排 |/\|（内侧两根竹子斜放）
+          return `
+            <span class="face"><span class="tiao-rows">
+              <span class="tiao-row">
+                <i></i><i class="lean-l"></i><i class="lean-r"></i><i></i>
+              </span>
+              <span class="tiao-row">
+                <i></i><i class="lean-r"></i><i class="lean-l"></i><i></i>
+              </span>
+            </span></span>
+          `;
         }
         const rows = STICK_LAYOUTS[tile.number]
           .map(n => `<span class="tiao-row">${Array.from({ length: n }, () => '<i></i>').join('')}</span>`)
